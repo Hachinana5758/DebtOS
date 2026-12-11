@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private debt payoff budget, car readiness configuration, and true cost parameters for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "monthlyBudget": {
+          "type": "number",
+          "description": "Total monthly budget allocated to debt payoff and down payment savings (THB)."
+        },
+        "strategy": {
+          "type": "string",
+          "enum": ["avalanche", "snowball"],
+          "description": "Selected debt payoff strategy."
+        },
+        "downSplitPct": {
+          "type": "number",
+          "description": "Percentage of surplus budget allocated to car down payment savings (0-100)."
+        },
+        "carConfig": {
+          "type": "object",
+          "description": "Thai 2569 car loan readiness settings (monthlyIncome, annualBonus, carType, carPrice, downPct, carRate, carTerm)."
+        },
+        "trueCostConfig": {
+          "type": "object",
+          "description": "Monthly true car ownership cashflow parameters (insuranceAnnual, fuelMonthly, maintenanceMonthly, personalExpenses)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "monthlyBudget", "strategy", "downSplitPct", "carConfig", "trueCostConfig", "createdAt", "updatedAt"]
+    },
+    "DebtAccount": {
+      "title": "DebtAccount",
+      "description": "Individual credit card, cash card, or loan account tracked inside a user's workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["credit_card", "cash_card", "personal_loan", "car_loan", "home_loan", "nano_loan", "bnpl", "other"]
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "balance": {
+          "type": "number"
+        },
+        "apr": {
+          "type": "number"
+        },
+        "minPayment": {
+          "type": "number"
+        },
+        "dueDay": {
+          "type": "number"
+        },
+        "paidMonths": {
+          "type": "array",
+          "description": "Bounded list (max 24 entries) of YYYY-MM billing cycle keys marked as paid."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "type", "institution", "name", "balance", "apr", "minPayment", "dueDay", "paidMonths", "createdAt", "updatedAt"]
+    },
+    "MonthlySnapshot": {
+      "title": "MonthlySnapshot",
+      "description": "Historical monthly total debt checkpoint used for progress visualization.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "total": {
+          "type": "number"
+        },
+        "monthOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "label", "total", "monthOrder", "createdAt", "updatedAt"]
+    },
+    "PaymentLog": {
+      "title": "PaymentLog",
+      "description": "Immutable payment ledger record tracking actual debt repayments with principal/interest split.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "debtId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "debtName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number"
+        },
+        "principalPaid": {
+          "type": "number"
+        },
+        "interestPaid": {
+          "type": "number"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "debtId", "debtName", "institution", "amount", "principalPaid", "interestPaid", "monthKey", "note", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Root private workspace configuration document for each authenticated user."
+    },
+    "/users/{userId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtAccount" },
+      "description": "User's individual debt accounts."
+    },
+    "/users/{userId}/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/MonthlySnapshot" },
+      "description": "User's monthly total debt balance snapshots."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentLog" },
+      "description": "User's immutable debt payment ledger entries."
+    }
+  }
+}

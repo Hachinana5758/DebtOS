@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function parentWorkspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidCarConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['monthlyIncome', 'annualBonus', 'carType', 'carPrice', 'downPct', 'carRate', 'carTerm'])
+        && cfg.keys().hasOnly(['monthlyIncome', 'annualBonus', 'carType', 'carPrice', 'downPct', 'carRate', 'carTerm'])
+        && cfg.monthlyIncome is number && cfg.monthlyIncome >= 0 && cfg.monthlyIncome <= 100000000
+        && cfg.annualBonus is number && cfg.annualBonus >= 0 && cfg.annualBonus <= 100000000
+        && cfg.carType is string && cfg.carType.size() <= 16 && cfg.carType in ['new', 'used']
+        && cfg.carPrice is number && cfg.carPrice >= 0 && cfg.carPrice <= 100000000
+        && cfg.downPct is number && cfg.downPct >= 0 && cfg.downPct <= 100
+        && cfg.carRate is number && cfg.carRate >= 0 && cfg.carRate <= 30
+        && cfg.carTerm is number && cfg.carTerm >= 12 && cfg.carTerm <= 120;
+    }
+
+    function isValidTrueCostConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['insuranceAnnual', 'fuelMonthly', 'maintenanceMonthly', 'personalExpenses'])
+        && cfg.keys().hasOnly(['insuranceAnnual', 'fuelMonthly', 'maintenanceMonthly', 'personalExpenses'])
+        && cfg.insuranceAnnual is number && cfg.insuranceAnnual >= 0 && cfg.insuranceAnnual <= 5000000
+        && cfg.fuelMonthly is number && cfg.fuelMonthly >= 0 && cfg.fuelMonthly <= 1000000
+        && cfg.maintenanceMonthly is number && cfg.maintenanceMonthly >= 0 && cfg.maintenanceMonthly <= 1000000
+        && cfg.personalExpenses is number && cfg.personalExpenses >= 0 && cfg.personalExpenses <= 10000000;
+    }
+
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'monthlyBudget', 'strategy', 'downSplitPct', 'carConfig', 'trueCostConfig', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'monthlyBudget', 'strategy', 'downSplitPct', 'carConfig', 'trueCostConfig', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 100000000
+        && data.strategy is string && data.strategy.size() <= 20 && data.strategy in ['avalanche', 'snowball']
+        && data.downSplitPct is number && data.downSplitPct >= 0 && data.downSplitPct <= 100
+        && isValidCarConfig(data.carConfig)
+        && isValidTrueCostConfig(data.trueCostConfig)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDebtAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'type', 'institution', 'name', 'balance', 'apr', 'minPayment', 'dueDay', 'paidMonths', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'institution', 'name', 'balance', 'apr', 'minPayment', 'dueDay', 'paidMonths', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.type is string && data.type.size() <= 24 && data.type in ['credit_card', 'cash_card', 'personal_loan', 'car_loan', 'home_loan', 'nano_loan', 'bnpl', 'other']
+        && data.institution is string && data.institution.size() >= 1 && data.institution.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.balance is number && data.balance >= 0 && data.balance <= 1000000000
+        && data.apr is number && data.apr >= 0 && data.apr <= 100
+        && data.minPayment is number && data.minPayment >= 0 && data.minPayment <= 100000000
+        && data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31
+        && data.paidMonths is list && data.paidMonths.size() <= 24
+        && (data.paidMonths.size() == 0 || (data.paidMonths[0] is string && data.paidMonths[0].size() >= 4 && data.paidMonths[0].size() <= 12))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSnapshot(data, userId) {
+      return data.keys().hasAll(['ownerId', 'label', 'total', 'monthOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'total', 'monthOrder', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 32
+        && data.total is number && data.total >= 0 && data.total <= 1000000000
+        && data.monthOrder is number && data.monthOrder >= 0 && data.monthOrder <= 9999999999999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'debtId', 'debtName', 'institution', 'amount', 'principalPaid', 'interestPaid', 'monthKey', 'note', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'debtId', 'debtName', 'institution', 'amount', 'principalPaid', 'interestPaid', 'monthKey', 'note', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.debtId is string && isValidId(data.debtId)
+        && data.debtName is string && data.debtName.size() >= 1 && data.debtName.size() <= 80
+        && data.institution is string && data.institution.size() >= 1 && data.institution.size() <= 80
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.principalPaid is number && data.principalPaid >= 0 && data.principalPaid <= 1000000000
+        && data.interestPaid is number && data.interestPaid >= 0 && data.interestPaid <= 1000000000
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.note is string && data.note.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update budget & payoff plan settings
+          incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'strategy', 'downSplitPct', 'updatedAt']) ||
+          // Action: Update car readiness config
+          incoming().diff(existing()).affectedKeys().hasOnly(['carConfig', 'updatedAt']) ||
+          // Action: Update true car cashflow config
+          incoming().diff(existing()).affectedKeys().hasOnly(['trueCostConfig', 'updatedAt']) ||
+          // Action: Full workspace import/reset
+          incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'strategy', 'downSplitPct', 'carConfig', 'trueCostConfig', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      match /debts/{debtId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(debtId) && resource.data.ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(debtId)
+          && isValidDebtAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(debtId)
+          && isValidDebtAccount(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit debt account terms
+            incoming().diff(existing()).affectedKeys().hasOnly(['type', 'institution', 'name', 'balance', 'apr', 'minPayment', 'dueDay', 'updatedAt']) ||
+            // Action: Toggle monthly paid checklist status
+            incoming().diff(existing()).affectedKeys().hasOnly(['paidMonths', 'updatedAt']) ||
+            // Action: Record payment (reduce balance & mark month paid)
+            incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'paidMonths', 'updatedAt'])
+          )
+          && parentWorkspaceExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(debtId) && resource.data.ownerId == request.auth.uid;
+      }
+
+      match /snapshots/{snapshotId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(snapshotId) && resource.data.ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(snapshotId)
+          && isValidSnapshot(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(snapshotId)
+          && isValidSnapshot(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Update monthly snapshot total
+            incoming().diff(existing()).affectedKeys().hasOnly(['total', 'label', 'monthOrder', 'updatedAt'])
+          )
+          && parentWorkspaceExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(snapshotId) && resource.data.ownerId == request.auth.uid;
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(paymentId) && resource.data.ownerId == request.auth.uid;
+        allow list: if isVerifiedOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(paymentId)
+          && isValidPaymentLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(paymentId) && resource.data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

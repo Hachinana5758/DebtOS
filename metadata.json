@@ -1,0 +1,8 @@
+{
+  "name": "DEBT OS",
+  "description": "ศูนย์บัญชาการปลดหนี้และวางแผนกู้ซื้อรถ — วิเคราะห์แผนปลดหนี้ Avalanche/Snowball ประเมิน DSR กู้รถเกณฑ์ปี 2569 เทียบสินเชื่อรวมหนี้ 5 ธนาคาร ปฏิทินจ่ายหนี้ และซิงค์ข้อมูลข้ามอุปกรณ์",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
